@@ -1,0 +1,4 @@
+dimension,baseline_clean_accuracy,dae_clean_accuracy,baseline_corrupted_accuracy,dae_corrupted_accuracy,corrupted_improvement
+20,0.8786,0.8905,0.7786,0.7857,0.0071
+100,0.8167,0.831,0.7214,0.7714,0.05
+600,0.7095,0.7524,0.6143,0.6714,0.0571

@@ -1,0 +1,285 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{url}
+
+\begin{document}
+
+\title{Robust High-Dimensional Classification Using a Denoising Autoencoder\\}
+
+\author{
+\IEEEauthorblockN{Yash Khandelwal-22MIC0039}
+\IEEEauthorblockA{
+Department of Computer Science and Engineering\\
+Vellore Institute of Technology, Vellore, India\\
+khandelwalyash.ajay2022@vitstudent.ac.in}
+}
+
+\maketitle
+
+\begin{abstract}
+This case study investigates a simple but practical deep learning solution for robust classification in high-dimensional and partially corrupted data. The work is aligned with the \textit{Autoencoder} and \textit{Curse of Dimensionality} topics in a standard deep learning syllabus. We compare two pipelines: (i) a baseline multilayer perceptron (MLP) trained directly on input features, and (ii) a denoising autoencoder (DAE) followed by a lightweight classifier trained on denoised representations. A hybrid corruption process (Gaussian noise plus random feature masking) is used to simulate realistic sensor noise and missing values. Experiments across feature dimensions 20, 100, and 600 show that the DAE-based method improves corrupted-test accuracy in every setting, with gains of +0.71, +5.00, and +5.71 percentage points, respectively. The average gain is +3.81 points. The study demonstrates that even a compact DAE can improve resilience to degradation while preserving implementation simplicity and reproducibility for academic mini-projects.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Deep Learning, Denoising Autoencoder, Curse of Dimensionality, Robust Classification, Case Study
+\end{IEEEkeywords}
+
+\section{Introduction}
+Deep learning models have significantly advanced pattern recognition in vision, speech, and language applications \cite{lecun2015}. However, many real-world deployments face high-dimensional feature spaces, noisy channels, and missing attributes. These conditions often degrade supervised models that rely on direct input-to-label mappings.
+
+The challenge can be interpreted through the curse of dimensionality: as feature dimensionality increases, data become sparse, similarity measures become less discriminative, and overfitting risk rises \cite{goodfellow2016}. Autoencoders offer a principled way to learn compact, task-relevant representations from such inputs \cite{hinton2006science}. In particular, denoising autoencoders train on corrupted inputs and reconstruct clean signals, encouraging robust feature learning \cite{vincent2008}.
+
+This paper presents an end-to-end case study designed for coursework and paper submission. It focuses on a simple pipeline with clear outputs: train a DAE for denoising and use its reconstruction in a downstream classifier. The objective is not to maximize benchmark scores, but to provide an interpretable and reproducible demonstration of robustness gains under corruption.
+
+\section{Problem Statement and Objectives}
+\subsection{Problem Statement}
+Given high-dimensional tabular inputs subject to additive noise and missing features, design a lightweight deep learning approach that improves classification robustness over a direct MLP baseline.
+
+\subsection{Objectives}
+\begin{enumerate}
+\item Implement a reproducible baseline classifier and a DAE-based robust pipeline.
+\item Evaluate both models under increasing feature dimensionality.
+\item Measure clean-test and corrupted-test accuracy.
+\item Analyze whether denoising improves practical robustness.
+\end{enumerate}
+
+\section{Related Work}
+Representation learning literature shows that unsupervised pretraining and latent structure learning can improve downstream generalization \cite{bengio2013}. Denoising autoencoders explicitly model input corruption and have been effective for robust feature extraction \cite{vincent2008}. Contractive and regularized variants further improve invariance by constraining local sensitivity \cite{rifai2011}. Broader generative modeling directions, including variational autoencoders, extend this framework toward probabilistic latent modeling \cite{kingma2013}.
+
+Table~\ref{tab:litreview} summarizes key literature and highlights the research gap addressed in this case study.
+
+\begin{table*}[t]
+\centering
+\caption{Literature Review Summary}
+\label{tab:litreview}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{p{0.12\textwidth}p{0.14\textwidth}p{0.18\textwidth}p{0.23\textwidth}p{0.18\textwidth}}
+\toprule
+\textbf{Reference} & \textbf{Model/Method} & \textbf{Scope} & \textbf{Key Contribution} & \textbf{Limitation and Gap for Current Study} \\
+\midrule
+Hinton and Salakhutdinov (2006) \cite{hinton2006science} & Deep Autoencoder & Dimensionality reduction for high-dimensional vectors & Demonstrated nonlinear compression superior to linear methods on complex data manifolds & Focused on representation quality; limited emphasis on explicit robustness under mixed corruption \\
+Vincent et al. (2008) \cite{vincent2008} & Denoising Autoencoder & Robust representation learning from noisy inputs & Introduced corruption-reconstruction training for stable features & Early setup did not explicitly target missing-feature plus noise hybrid corruption in a modern case-study format \\
+Rifai et al. (2011) \cite{rifai2011} & Contractive Autoencoder & Local manifold invariance & Added Jacobian regularization to improve robustness and invariance & Increased computational complexity compared to simple classroom implementations \\
+Bengio et al. (2013) \cite{bengio2013} & Representation Learning Survey & Theoretical and practical foundations & Unified perspective on learned representations and depth & Survey-level insights; lacks a compact reproducible student pipeline and direct corrupted-test comparison \\
+Goodfellow et al. (2016) \cite{goodfellow2016} & Deep Learning Textbook & Comprehensive deep learning principles & Formalized optimization, regularization, and architecture behavior in high dimensions & Broad treatment; does not provide a minimal case-study implementation with focused robustness reporting \\
+Kingma and Welling (2013) \cite{kingma2013} & Variational Autoencoder & Probabilistic generative latent modeling & Established stochastic latent-variable autoencoding framework & More advanced than needed for a simple case study; added modeling complexity \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Proposed Method}
+\subsection{Pipeline Overview}
+The proposed pipeline uses a two-stage strategy:
+\begin{enumerate}
+\item Train a denoising autoencoder to reconstruct clean input from corrupted input.
+\item Train a shallow classifier on denoised reconstructions.
+\end{enumerate}
+
+The visual flow is shown in Fig.~\ref{fig:pipeline}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{results/pipeline_architecture.png}
+\caption{Proposed denoise-then-classify pipeline.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Mathematical Formulation}
+Let $x \in \mathbb{R}^d$ be the clean input and $\tilde{x} = \mathcal{C}(x)$ be a corrupted version generated by additive Gaussian noise and random masking:
+\begin{equation}
+\tilde{x} = (x + \epsilon) \odot m,\ \ \epsilon \sim \mathcal{N}(0,\sigma^2 I),\ \ m_i \sim \text{Bernoulli}(1-r).
+\end{equation}
+
+Encoder and decoder mappings are
+\begin{equation}
+z = E_{\phi}(\tilde{x}), \ \ \hat{x} = D_{\psi}(z),
+\end{equation}
+with reconstruction objective
+\begin{equation}
+\mathcal{L}_{rec} = \frac{1}{N}\sum_{i=1}^{N}\|x_i - \hat{x}_i\|_2^2.
+\end{equation}
+
+The classifier $f_{\theta}$ predicts labels from denoised features:
+\begin{equation}
+\hat{y} = f_{\theta}(\hat{x}), \ \ \mathcal{L}_{cls} = -\frac{1}{N}\sum_{i=1}^{N}\sum_{c} y_{ic}\log \hat{y}_{ic}.
+\end{equation}
+
+\subsection{Algorithmic Pseudocode}
+Algorithm~1 provides the complete training and evaluation flow used in this case study.
+
+\begin{table}[t]
+\centering
+\caption{Algorithm 1: Denoise-Then-Classify (DAE-DC)}
+\label{tab:algo1}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{p{0.95\columnwidth}}
+\toprule
+\textbf{Input:} Dataset $D=\{(x_i,y_i)\}_{i=1}^{N}$, feature dimension $d$, noise level $\sigma$, mask ratio $r$, epochs $E_{AE},E_{CLF}$ \\
+\textbf{Output:} Corrupted-test accuracy of baseline and DAE pipelines \\
+\midrule
+1: Split $D$ into training and testing sets with stratification. \\
+2: Standardize features using training statistics (z-score). \\
+3: Train baseline MLP on clean training features. \\
+4: \textbf{for} each epoch $e=1$ to $E_{AE}$ \textbf{do} \\
+5: \hspace*{3mm} Corrupt mini-batch $x$ as $\tilde{x}=(x+\epsilon)\odot m$. \\
+6: \hspace*{3mm} Encode and decode: $\hat{x}=D_{\psi}(E_{\phi}(\tilde{x}))$. \\
+7: \hspace*{3mm} Update $(\phi,\psi)$ by minimizing $\|x-\hat{x}\|_2^2$. \\
+8: \textbf{end for} \\
+9: Build denoised training set by reconstructing both clean and corrupted training samples. \\
+10: Train shallow classifier on denoised training features for $E_{CLF}$ epochs. \\
+11: Create corrupted test set using stronger corruption $(\sigma_{test}, r_{test})$. \\
+12: Evaluate baseline on corrupted test set. \\
+13: Reconstruct corrupted test set via trained DAE and evaluate DAE-classifier. \\
+14: Report clean accuracy, corrupted accuracy, and robustness gain $\Delta$. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Algorithm 1 Explanation}
+Algorithm~1 is intentionally structured as a robust learning pipeline with explicit separation between \emph{feature recovery} and \emph{decision making}. Steps 1--3 establish a fair reference point by training a conventional MLP on standardized inputs. This baseline quantifies how much performance is lost when dimensionality and corruption increase.
+
+Steps 4--8 train the denoising autoencoder using hybrid corruption. Gaussian perturbation simulates sensor or transmission noise, while random masking simulates missing or dropped attributes. The reconstruction objective forces the model to retain stable, low-noise structure instead of memorizing corrupted details. In effect, the encoder-decoder pair learns a denoising transformation that is less sensitive to local perturbations.
+
+Steps 9--10 construct denoised training features from both clean and corrupted versions of the same samples. This augmentation teaches the downstream classifier to make consistent decisions after reconstruction, even when input quality varies. The classifier is deliberately shallow to keep the improvement attributable to denoising rather than classifier depth.
+
+Steps 11--14 perform stress testing with stronger corruption than used in training. This design checks whether robustness generalizes beyond the exact training noise setting. The final metric $\Delta$ directly reports practical robustness gain over the baseline under degraded conditions. A positive $\Delta$ means the denoise-then-classify approach improves reliability in noisy high-dimensional scenarios.
+
+\subsection{Why This Is Novel for a Simple Case Study}
+Many introductory projects use either clean data only or only Gaussian corruption. This case study combines:
+\begin{enumerate}
+\item Hybrid corruption (noise + masking),
+\item Adaptive latent bottleneck sizing by feature dimension,
+\item Direct corrupted-test robustness reporting.
+\end{enumerate}
+This keeps implementation simple while making the analysis more realistic.
+
+\section{Experimental Setup}
+\subsection{Dataset and Splits}
+A synthetic binary classification dataset is generated using \texttt{make\_classification}. Three feature settings are tested: $d \in \{20,100,600\}$. The split is 70\% training and 30\% testing with stratification.
+
+\subsection{Preprocessing}
+All features are standardized using z-score normalization computed from training data only.
+
+\subsection{Model Configuration}
+\textbf{Baseline MLP:} 2 hidden layers (128, 64), ReLU, dropout 0.2.\\
+\textbf{DAE:} Encoder $(d \rightarrow 128 \rightarrow 64 \rightarrow z)$ and decoder $(z \rightarrow 64 \rightarrow 128 \rightarrow d)$.\\
+\textbf{Classifier on Denoised Features:} 64-32 hidden structure with dropout 0.15.
+
+Training uses Adam optimizer with learning rate $10^{-3}$.
+
+\subsection{Evaluation Protocol}
+We report:
+\begin{enumerate}
+\item Clean-test accuracy.
+\item Corrupted-test accuracy (stronger corruption than training).
+\item Corrupted robustness improvement:
+\begin{equation}
+\Delta = Acc_{DAE}^{corr} - Acc_{Base}^{corr}.
+\end{equation}
+\end{enumerate}
+
+\section{Results}
+\subsection{Quantitative Results}
+Table~\ref{tab:mainresults} presents final results from the implemented project.
+
+\begin{table}[t]
+\centering
+\caption{Main Results Across Dimensions}
+\label{tab:mainresults}
+\begin{tabular}{ccccc}
+\toprule
+\textbf{$d$} & \textbf{Base-Clean} & \textbf{DAE-Clean} & \textbf{Base-Corr} & \textbf{DAE-Corr} \\
+\midrule
+20  & 0.8786 & 0.8905 & 0.7786 & 0.7857 \\
+100 & 0.8167 & 0.8310 & 0.7214 & 0.7714 \\
+600 & 0.7095 & 0.7524 & 0.6143 & 0.6714 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Graphical Analysis}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{results/accuracy_vs_dimension.png}
+\caption{Accuracy trend as feature dimension increases.}
+\label{fig:accvdim}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{results/corrupted_improvement_bar.png}
+\caption{Corrupted-test robustness gain ($\Delta$) of DAE pipeline over baseline.}
+\label{fig:gainbar}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{results/confusion_matrix_high_dim.png}
+\caption{Confusion matrices at $d=600$ under corrupted test inputs.}
+\label{fig:cm600}
+\end{figure}
+
+\subsection{Interpretation}
+Three important findings are observed:
+\begin{enumerate}
+\item Robustness gain is positive for all tested dimensions: +0.71, +5.00, and +5.71 points.
+\item Improvement increases with dimensionality, indicating stronger benefit when the curse of dimensionality is more severe.
+\item At $d=600$, both clean and corrupted accuracies are higher with denoising, suggesting that reconstruction helps remove harmful perturbations before decision making.
+\end{enumerate}
+
+The average corrupted-test gain is:
+\begin{equation}
+\bar{\Delta} = \frac{0.0071 + 0.0500 + 0.0571}{3} = 0.0381,
+\end{equation}
+which corresponds to a +3.81 percentage-point improvement.
+
+\section{Discussion}
+The case study validates the central intuition behind denoising autoencoders: forcing reconstruction from corrupted inputs creates representations (or reconstructions) that are less sensitive to perturbations. Unlike directly training an MLP on raw features, the DAE pipeline explicitly models recovery of underlying structure.
+
+The design remains pedagogically useful:
+\begin{enumerate}
+\item It is compact and trainable on CPU.
+\item It produces clear visual outputs suitable for reports.
+\item It demonstrates both theory (regularized representation learning) and practical performance impact.
+\end{enumerate}
+
+\section{Limitations and Future Work}
+This study uses synthetic data and a binary task. Future work can extend to:
+\begin{enumerate}
+\item Real datasets with heterogeneous noise sources.
+\item Comparison with contractive and variational autoencoders.
+\item Joint end-to-end optimization instead of two-stage training.
+\item Statistical significance tests over multiple random seeds.
+\end{enumerate}
+
+\section{Conclusion}
+This IEEE-style case study presented a simple denoise-then-classify deep learning pipeline for high-dimensional noisy data. Across all tested dimensions, the proposed DAE approach outperformed a direct MLP on corrupted-test inputs, with the largest gain at high dimensionality. The method is reproducible, computationally lightweight, and well suited for academic mini-projects that need both clarity and novelty.
+
+\begin{thebibliography}{99}
+\bibitem{lecun2015}
+Y. LeCun, Y. Bengio, and G. Hinton, ``Deep learning,'' \textit{Nature}, vol. 521, no. 7553, pp. 436--444, 2015.
+
+\bibitem{goodfellow2016}
+I. Goodfellow, Y. Bengio, and A. Courville, \textit{Deep Learning}. Cambridge, MA, USA: MIT Press, 2016.
+
+\bibitem{hinton2006science}
+G. E. Hinton and R. R. Salakhutdinov, ``Reducing the dimensionality of data with neural networks,'' \textit{Science}, vol. 313, no. 5786, pp. 504--507, 2006.
+
+\bibitem{vincent2008}
+P. Vincent, H. Larochelle, Y. Bengio, and P.-A. Manzagol, ``Extracting and composing robust features with denoising autoencoders,'' in \textit{Proc. 25th Int. Conf. Machine Learning (ICML)}, 2008, pp. 1096--1103.
+
+\bibitem{rifai2011}
+S. Rifai, P. Vincent, X. Muller, X. Glorot, and Y. Bengio, ``Contractive auto-encoders: Explicit invariance during feature extraction,'' in \textit{Proc. 28th Int. Conf. Machine Learning (ICML)}, 2011, pp. 833--840.
+
+\bibitem{bengio2013}
+Y. Bengio, A. Courville, and P. Vincent, ``Representation learning: A review and new perspectives,'' \textit{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 35, no. 8, pp. 1798--1828, 2013.
+
+\bibitem{kingma2013}
+D. P. Kingma and M. Welling, ``Auto-encoding variational Bayes,'' arXiv:1312.6114, 2013.
+\end{thebibliography}
+
+\end{document}
